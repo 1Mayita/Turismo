@@ -8,6 +8,7 @@
 // administradora y recorre viajes, compartir, notificaciones, reportes,
 // visitas y estadísticas, comprobando también lo que NO se debe poder hacer.
 import process from 'node:process'
+import { cargarReglasSinSegundoFactor, marcarCorreoVerificado } from './emuladorSeguridad.js'
 
 process.env.VITE_USAR_EMULADORES = '1'
 
@@ -55,12 +56,18 @@ async function entrar({ email, clave, nombre }) {
     if (error.code !== 'auth/email-already-in-use') throw error
     await signInWithEmailAndPassword(auth, email, clave)
   }
+  // Las cuentas de prueba tienen el correo verificado (las reglas lo exigen
+  // para reseñas, reportes y viajes compartidos).
+  if (!auth.currentUser.emailVerified) await marcarCorreoVerificado(auth.currentUser)
   return auth.currentUser
 }
 
 // Borra los datos del emulador para empezar de cero.
 await fetch(`http://127.0.0.1:8080/emulator/v1/projects/${PROYECTO}/databases/(default)/documents`, { method: 'DELETE' })
 await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${PROYECTO}/accounts`, { method: 'DELETE' })
+// El emulador no soporta TOTP: estas pruebas usan las reglas reales sin la
+// exigencia del segundo factor (que se prueba en probarSeguridad.js).
+await cargarReglasSinSegundoFactor()
 
 // La administradora se registra "a mano" con privilegios del emulador
 // (como se hace en la consola de Firebase): las reglas no dejan crearla desde la app.

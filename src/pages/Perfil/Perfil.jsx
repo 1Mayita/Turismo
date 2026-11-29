@@ -197,6 +197,9 @@ function Perfil() {
             <p className="mt-1 text-sm text-piedra-texto">
               Marca abajo las categorías que más te interesan y guarda los cambios. Puedes cambiarlas cuando quieras desde tu perfil.
             </p>
+            <p className="mt-2 text-sm text-noche">
+              También te enviamos un correo a <span className="font-bold">{usuario.email}</span> con un enlace para verificar tu cuenta: lo necesitas para publicar reseñas y compartir viajes.
+            </p>
             <Link to={rutaSiguiente} replace className="mt-2 inline-flex min-h-11 items-center text-sm font-bold text-cielo-700 underline">
               Omitir por ahora y empezar a explorar
             </Link>

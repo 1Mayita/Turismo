@@ -7,6 +7,7 @@ import Migas from '../../components/Migas.jsx'
 import Modal from '../../components/Modal.jsx'
 import { OpcionesCompartir } from '../../components/BotonCompartir.jsx'
 import { useAuth } from '../../context/useAuth.js'
+import { AvisoCorreoSinVerificar } from '../../components/VerificarCorreo.jsx'
 import { useConfirmar } from '../../components/admin/confirmacionContext.js'
 import { useTituloPagina } from '../../hooks/useTituloPagina.js'
 import { getDestinos } from '../../services/destinosService.js'
@@ -32,7 +33,7 @@ import { paradasConDestino, textoDeFechas } from './utilidades.js'
 
 function ViajeDetalle() {
   const { id } = useParams()
-  const { usuario } = useAuth()
+  const { usuario, correoVerificado } = useAuth()
   const confirmar = useConfirmar()
   const navegar = useNavigate()
   const [viaje, setViaje] = useState(null)
@@ -267,9 +268,11 @@ function ViajeDetalle() {
             ) : (
               <>
                 <p className="text-sm text-piedra-texto">Tu viaje es privado. Crea un enlace para compartirlo en modo solo lectura; podrás desactivarlo cuando quieras.</p>
+                {/* Un enlace público solo se crea con el correo verificado (reglas de Firestore). */}
+                <AvisoCorreoSinVerificar accion="para crear un enlace público" />
                 <button
                   type="button"
-                  disabled={procesando}
+                  disabled={procesando || !correoVerificado}
                   onClick={() => ejecutar(async () => setViaje(await activarEnlaceCompartido(viaje, usuario.displayName?.split(' ')[0])))}
                   className={claseBoton('primario', 'normal', 'w-full')}
                 >

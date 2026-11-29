@@ -7,6 +7,7 @@
 //   1. npm run emuladores            (en otra terminal)
 //   2. npm run probar:mejoras
 import process from 'node:process'
+import { cargarReglasSinSegundoFactor, marcarCorreoVerificado } from './emuladorSeguridad.js'
 
 process.env.VITE_USAR_EMULADORES = '1'
 
@@ -53,12 +54,18 @@ async function entrar({ email, clave, nombre }) {
     if (error.code !== 'auth/email-already-in-use') throw error
     await signInWithEmailAndPassword(auth, email, clave)
   }
+  // Las cuentas de prueba tienen el correo verificado (las reglas lo exigen
+  // para reseñas, reportes y viajes compartidos).
+  if (!auth.currentUser.emailVerified) await marcarCorreoVerificado(auth.currentUser)
   return auth.currentUser
 }
 const ids = (lista) => lista.map((item) => item.id).sort().join(',')
 
 await fetch(`http://127.0.0.1:8080/emulator/v1/projects/${PROYECTO}/databases/(default)/documents`, { method: 'DELETE' })
 await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${PROYECTO}/accounts`, { method: 'DELETE' })
+// El emulador no soporta TOTP: estas pruebas usan las reglas reales sin la
+// exigencia del segundo factor (que se prueba en probarSeguridad.js).
+await cargarReglasSinSegundoFactor()
 await fetch(`http://127.0.0.1:8080/v1/projects/${PROYECTO}/databases/(default)/documents/administradores?documentId=${encodeURIComponent(ADMIN.email)}`, {
   method: 'POST',
   headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },

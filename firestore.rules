@@ -9,7 +9,10 @@ rules_version = '2';
 //   - Los datos personales (usuarios, favoritos, preferencias) solo los ve y
 //     modifica su dueño.
 //   - Un administrador es quien tiene un documento en "administradores" cuyo
-//     ID es su correo electrónico.
+//     ID es su correo electrónico, con el correo verificado y que inició
+//     sesión con su segundo factor (código TOTP de una app autenticadora).
+//   - Lo que publica una persona y ven otras (reseñas, reportes, viajes
+//     compartidos) exige el correo verificado.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -17,8 +20,20 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // Correo confirmado con el enlace que envía Firebase al registrarse.
+    function correoVerificado() {
+      return conSesion() && request.auth.token.get('email_verified', false) == true;
+    }
+
+    // El inicio de sesión actual usó el código TOTP (doble autenticación).
+    // Lo escribe Firebase en el token; no se puede falsificar desde la app.
+    function conSegundoFactor() {
+      return request.auth.token.firebase.get('sign_in_second_factor', '') == 'totp';
+    }
+
     function esAdmin() {
-      return conSesion()
+      return correoVerificado()
+        && conSegundoFactor()
         && exists(/databases/$(database)/documents/administradores/$(request.auth.token.email));
     }
 
@@ -81,7 +96,7 @@ service cloud.firestore {
       allow read: if coleccion.matches('rese.as');
       // Cada persona publica reseñas solo a su nombre, con 1 a 5 estrellas.
       allow create: if coleccion.matches('rese.as')
-        && conSesion()
+        && correoVerificado()
         && request.resource.data.id_usuario == request.auth.uid
         && request.resource.data.calificacion is number
         && request.resource.data.calificacion >= 1
@@ -148,7 +163,8 @@ service cloud.firestore {
     match /viajes_compartidos/{token} {
       allow get: if true;
       allow list: if false;
-      allow create: if conSesion() && token.size() >= 20 && request.resource.data.id_usuario == request.auth.uid;
+      // Un enlace público solo se crea con el correo verificado.
+      allow create: if correoVerificado() && token.size() >= 20 && request.resource.data.id_usuario == request.auth.uid;
       allow update, delete: if conSesion() && resource.data.id_usuario == request.auth.uid;
     }
 
@@ -175,11 +191,11 @@ service cloud.firestore {
 
     match /reportes/{id} {
       allow read: if esAdmin() || (conSesion() && (resource == null || resource.data.id_usuario == request.auth.uid));
-      allow create: if conSesion() && reporteValido()
+      allow create: if correoVerificado() && reporteValido()
         && id == request.auth.uid + '_' + request.resource.data.tipo_elemento + '_' + request.resource.data.id_elemento;
       // El autor solo puede volver a reportar si el anterior ya se cerró.
       allow update: if esAdmin()
-        || (conSesion() && resource.data.id_usuario == request.auth.uid
+        || (correoVerificado() && resource.data.id_usuario == request.auth.uid
           && resource.data.estado in ['resuelto', 'descartado'] && reporteValido());
       allow delete: if esAdmin();
     }

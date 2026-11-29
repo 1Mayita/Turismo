@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/useAuth.js'
+import { AvisoCorreoSinVerificar } from '../../components/VerificarCorreo.jsx'
 import { Estrellas, SelectorEstrellas } from '../../components/Estrellas.jsx'
 import TituloSeccion from '../../components/ui/TituloSeccion.jsx'
 import { claseBoton, claseControl, claseEtiqueta } from '../../components/ui/estilos.js'
@@ -16,7 +17,7 @@ function formatearFecha(fecha) {
 // junto al nombre. Para un destino basta idDestino; para lo demás se pasan
 // tipo ('restaurante' | 'alojamiento') e idElemento.
 function ResenasDestino({ idDestino, tipo = 'destino', idElemento = idDestino, onResenaCreada }) {
-  const { usuario } = useAuth()
+  const { usuario, correoVerificado } = useAuth()
   const ubicacion = useLocation()
   const [resenas, setResenas] = useState([])
   const [cargando, setCargando] = useState(true)
@@ -88,6 +89,9 @@ function ResenasDestino({ idDestino, tipo = 'destino', idElemento = idDestino, o
         </p>
       ) : yaReseno ? (
         <p className="mb-6 rounded-control bg-cielo px-4 py-3 text-sm font-bold text-noche">Ya dejaste tu reseña de este lugar. ¡Gracias!</p>
+      ) : !correoVerificado ? (
+        // Las reglas de Firestore solo aceptan reseñas de correos verificados.
+        <AvisoCorreoSinVerificar accion="para dejar tu reseña" className="mb-6" />
       ) : (
         <form noValidate onSubmit={enviar} className="mb-8 space-y-4 rounded-tarjeta border border-borde bg-white p-5 shadow-suave sm:p-6">
           <h3 className="text-lg font-bold text-noche">Deja tu reseña</h3>

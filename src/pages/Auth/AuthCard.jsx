@@ -1,13 +1,14 @@
 import { useState } from 'react'
-import { createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, updateProfile } from 'firebase/auth'
+import { createUserWithEmailAndPassword, getMultiFactorResolver, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, updateProfile } from 'firebase/auth'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, ShieldCheck } from 'lucide-react'
 import Logo from '../../components/Logo.jsx'
 import { claseBoton, claseControl, claseEtiqueta } from '../../components/ui/estilos.js'
 import { useAuth } from '../../context/useAuth.js'
 import { auth } from '../../services/firebase.js'
 import { FOTOS } from '../../services/fotosDeEjemplo.js'
 import { crearUsuario, getUsuarioPorId } from '../../services/usuariosService.js'
+import { codigoTotpValido, completarInicioConTotp, enviarVerificacionDeCorreo, mensajeDeErrorSeguridad } from '../../services/seguridadService.js'
 
 function mensajeDeErrorLogin(codigo) {
   switch (codigo) {
@@ -103,6 +104,9 @@ function AuthCard({ modoInicial = 'login' }) {
   const [loginForm, setLoginForm] = useState({ email: '', contrasena: '' })
   const [loginError, setLoginError] = useState('')
   const [loginEnviando, setLoginEnviando] = useState(false)
+  // Segundo paso para cuentas con doble autenticación (administradores).
+  const [resolverTotp, setResolverTotp] = useState(null)
+  const [codigoTotp, setCodigoTotp] = useState('')
 
   const [registroForm, setRegistroForm] = useState({ nombre: '', apellido: '', email: '', contrasena: '' })
   const [registroError, setRegistroError] = useState('')
@@ -151,22 +155,59 @@ function AuthCard({ modoInicial = 'login' }) {
     try {
       setLoginEnviando(true)
       const credencial = await signInWithEmailAndPassword(auth, loginForm.email, loginForm.contrasena)
-
-      const { valor: datosUsuario } = await esperarConLimite(getUsuarioPorId(credencial.user.uid), 6000)
-      if (datosUsuario?.activo === false) {
-        await signOut(auth)
-        setLoginError('Tu cuenta ha sido deshabilitada. Contacta al administrador.')
+      await continuarDespuesDeEntrar(credencial.user)
+    } catch (errorFirebase) {
+      // La contraseña fue correcta pero la cuenta tiene doble autenticación:
+      // falta el código de la app autenticadora.
+      if (errorFirebase.code === 'auth/multi-factor-auth-required') {
+        setResolverTotp(getMultiFactorResolver(auth, errorFirebase))
+        setCodigoTotp('')
         return
       }
-
-      setRedirigiendo(true)
-      navegar(origen.ruta, { replace: true })
-    } catch (errorFirebase) {
       console.error('Error al iniciar sesión:', errorFirebase.code, errorFirebase.message)
       setLoginError(mensajeDeErrorLogin(errorFirebase.code))
     } finally {
       setLoginEnviando(false)
     }
+  }
+
+  async function continuarDespuesDeEntrar(usuarioFirebase) {
+    const { valor: datosUsuario } = await esperarConLimite(getUsuarioPorId(usuarioFirebase.uid), 6000)
+    if (datosUsuario?.activo === false) {
+      await signOut(auth)
+      setResolverTotp(null)
+      setLoginError('Tu cuenta ha sido deshabilitada. Contacta al administrador.')
+      return
+    }
+
+    setRedirigiendo(true)
+    navegar(origen.ruta, { replace: true })
+  }
+
+  async function confirmarCodigoTotp(evento) {
+    evento.preventDefault()
+    setLoginError('')
+    const codigo = codigoTotp.replace(/\s/g, '')
+    if (!codigoTotpValido(codigo)) {
+      setLoginError('Escribe los 6 números que muestra tu app autenticadora.')
+      return
+    }
+    try {
+      setLoginEnviando(true)
+      const credencial = await completarInicioConTotp(resolverTotp, codigo)
+      await continuarDespuesDeEntrar(credencial.user)
+    } catch (errorFirebase) {
+      console.error('Error con el código de doble autenticación:', errorFirebase.code, errorFirebase.message)
+      setLoginError(mensajeDeErrorSeguridad(errorFirebase))
+    } finally {
+      setLoginEnviando(false)
+    }
+  }
+
+  function cancelarCodigoTotp() {
+    setResolverTotp(null)
+    setCodigoTotp('')
+    setLoginError('')
   }
 
   async function registrarUsuario(evento) {
@@ -189,6 +230,9 @@ function AuthCard({ modoInicial = 'login' }) {
       setRegistroEnviando(true)
       const credencial = await createUserWithEmailAndPassword(auth, registroForm.email, registroForm.contrasena)
       await updateProfile(credencial.user, { displayName: `${registroForm.nombre} ${registroForm.apellido}` })
+      // Enlace para verificar el correo. No se espera: si el envío falla, la
+      // persona puede pedirlo de nuevo desde el aviso de la barra superior.
+      enviarVerificacionDeCorreo(credencial.user).catch((error) => console.error('No se pudo enviar el correo de verificación:', error))
 
       // No esperamos esta escritura: si Firestore tarda, no dejamos al
       // usuario colgado en "Creando cuenta..." con la cuenta ya creada en
@@ -257,6 +301,33 @@ function AuthCard({ modoInicial = 'login' }) {
             {origen.aviso && !loginError && !loginMensaje && <p className="mb-5 rounded-control bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800" role="status">{origen.aviso}</p>}
             {loginError && <p className="mb-5 rounded-control bg-red-50 px-4 py-3 text-sm font-semibold text-red-700" role="alert">{loginError}</p>}
             {loginMensaje && <p className="mb-5 rounded-control bg-cielo px-4 py-3 text-sm font-semibold text-noche" role="status">{loginMensaje}</p>}
+            {resolverTotp ? (
+              <form noValidate onSubmit={confirmarCodigoTotp} className="space-y-5">
+                <div className="flex gap-3 rounded-control bg-cielo/60 px-4 py-3 text-sm text-noche">
+                  <ShieldCheck aria-hidden="true" size={20} className="mt-0.5 shrink-0 text-cielo-700" />
+                  <p>Tu cuenta tiene <span className="font-bold">doble autenticación</span>. Abre tu app autenticadora y escribe el código de Kuntur.</p>
+                </div>
+                <label className={claseEtiqueta}>
+                  Código de 6 dígitos
+                  <input
+                    autoFocus
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={7}
+                    value={codigoTotp}
+                    onChange={(evento) => setCodigoTotp(evento.target.value.replace(/[^\d\s]/g, ''))}
+                    placeholder="123 456"
+                    className={`${claseControl} mt-2 text-center text-2xl font-bold tracking-[0.3em]`}
+                  />
+                </label>
+                <button disabled={loginEnviando} className={claseBoton('primario', 'normal', 'w-full')}>
+                  {loginEnviando ? 'Comprobando...' : 'Entrar'}
+                </button>
+                <button type="button" onClick={cancelarCodigoTotp} className="block min-h-11 w-full text-sm font-bold text-cielo-700 underline">
+                  Usar otra cuenta
+                </button>
+              </form>
+            ) : (
             <form noValidate onSubmit={iniciarSesion} className="space-y-5">
               <label className={claseEtiqueta}>
                 Correo electrónico
@@ -282,6 +353,7 @@ function AuthCard({ modoInicial = 'login' }) {
                 {loginEnviando ? 'Ingresando...' : 'Iniciar sesión'}
               </button>
             </form>
+            )}
             <p className="mt-7 text-center text-sm text-piedra-texto">
               ¿Aún no tienes cuenta?{' '}
               <button type="button" onClick={() => voltear('registro')} className="font-bold text-cielo-700 underline">

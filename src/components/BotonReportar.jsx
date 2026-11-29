@@ -4,12 +4,13 @@ import { CircleCheck, Flag } from 'lucide-react'
 import Modal from './Modal.jsx'
 import { claseBoton, claseControl, claseEtiqueta } from './ui/estilos.js'
 import { useAuth } from '../context/useAuth.js'
+import { AvisoCorreoSinVerificar } from './VerificarCorreo.jsx'
 import { LARGO_MAXIMO_DESCRIPCION, MOTIVOS, enviarReporte } from '../services/reportesService.js'
 
 // "Reportar un problema" (HU-26) para destinos, restaurantes, alojamientos y eventos.
 // tipo: 'destino' | 'restaurante' | 'alojamiento' | 'evento'; elemento: { id, nombre }.
 function BotonReportar({ tipo, elemento, enlace, className = '' }) {
-  const { usuario } = useAuth()
+  const { usuario, correoVerificado } = useAuth()
   const navegar = useNavigate()
   const ubicacion = useLocation()
   const [abierto, setAbierto] = useState(false)
@@ -68,6 +69,9 @@ function BotonReportar({ tipo, elemento, enlace, className = '' }) {
                 <p className="mt-1 text-sm">El equipo revisará tu reporte y corregirá la información si hace falta.</p>
                 <button type="button" onClick={() => setAbierto(false)} className="mt-2 min-h-11 text-sm font-bold underline">Cerrar</button>
               </div>
+            ) : !correoVerificado ? (
+              // Las reglas de Firestore solo aceptan reportes de correos verificados.
+              <AvisoCorreoSinVerificar accion="para enviar un reporte" className="mt-6" />
             ) : (
               <form noValidate onSubmit={enviar} className="mt-6 space-y-5">
                 {error && <p className="rounded-control bg-red-50 px-4 py-3 text-sm font-semibold text-red-700" role="alert">{error}</p>}

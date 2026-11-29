@@ -30,6 +30,7 @@ import { auth } from '../services/firebase.js'
 import BarraBusqueda from './BarraBusqueda.jsx'
 import Campana from './Campana.jsx'
 import Logo from './Logo.jsx'
+import { BarraVerificarCorreo } from './VerificarCorreo.jsx'
 import { EVENTO_MOSTRAR_INSTALACION, yaEstaInstalada } from '../utils/instalacion.js'
 
 // Estructura del menú: un enlace directo a lo más usado y el resto agrupado.
@@ -257,6 +258,9 @@ function Navbar({ anchoCompleto = false }) {
           </button>
         </div>
       </nav>
+
+      {/* Quien aún no verificó su correo lo ve aquí, en todas las páginas. */}
+      <BarraVerificarCorreo />
 
       {menuMovilAbierto && (
         <div id="menu-movil" className="max-h-[calc(100dvh-72px)] animate-desplegar overflow-y-auto border-t border-borde bg-sal pb-8 pt-4 lg:hidden">

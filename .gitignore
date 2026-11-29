@@ -29,3 +29,7 @@ android/.idea
 *.njsproj
 *.sln
 *.sw?
+
+# Claves de cuentas de servicio de Firebase (scripts/activarTotp.js): nunca se suben
+*-firebase-adminsdk-*.json
+clave-servicio*.json
